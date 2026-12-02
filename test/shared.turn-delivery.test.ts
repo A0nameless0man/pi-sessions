@@ -61,4 +61,36 @@ describe("turn message delivery", () => {
     expect(delivery.hasHeld()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("notifies with the delivered messages only after a successful flush", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    const notify = vi.fn();
+    const delivery = new TurnMessageDelivery(send, notify);
+    const session = { idle: false, signal: undefined as AbortSignal | undefined };
+    delivery.bind({ isIdle: () => session.idle, signal: undefined });
+
+    delivery.deliver(message("a"));
+    delivery.deliver(message("b"));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(notify).not.toHaveBeenCalled();
+
+    session.idle = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(notify).toHaveBeenCalledExactlyOnceWith([
+      message("a"),
+      message("b"),
+    ]);
+  });
+
+  it("does not notify for messages dropped on shutdown", () => {
+    const send = vi.fn();
+    const notify = vi.fn();
+    const delivery = new TurnMessageDelivery(send, notify);
+    delivery.bind({ isIdle: () => false, signal: undefined });
+    delivery.deliver(message("held"));
+
+    delivery.clear();
+    expect(notify).not.toHaveBeenCalled();
+  });
 });

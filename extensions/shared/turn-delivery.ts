@@ -32,6 +32,9 @@ export class TurnMessageDelivery {
 
   constructor(
     private readonly send: (message: TurnMessage, options: typeof TURN_MESSAGE_DELIVERY) => void,
+    /** Invoked after a flush actually hands messages to Pi (steered or new turn). Lets other
+     *  extensions on pi.events observe delivery — the steered path fires no extension input event. */
+    private readonly notify?: (messages: TurnMessage[]) => void,
   ) {}
 
   bind(session: TurnDeliverySession): void {
@@ -68,6 +71,7 @@ export class TurnMessageDelivery {
     this.held = [];
     // After the first message starts a turn, Pi steers the rest into it.
     for (const message of held) this.send(message, TURN_MESSAGE_DELIVERY);
+    this.notify?.(held);
     return true;
   }
 }
