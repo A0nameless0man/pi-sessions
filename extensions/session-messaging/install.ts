@@ -46,7 +46,18 @@ export function installMessaging(
   pi: ExtensionAPI,
   deps: { settings: SessionSettings; index: IndexHandle },
 ): MessagingHandle & SessionLifecycle {
-  const turnDelivery = new TurnMessageDelivery(pi.sendMessage.bind(pi));
+  // Delivery signal for other extensions on this session's event bus: a steered custom message
+  // bypasses the extension input event entirely (sendCustomMessage streaming branch → agent.steer
+  // → core steeringQueue), so consumers like bg-task cannot passively observe it any other way.
+  // Optional-chained: minimal pi stubs (tests) may have no events bus; the signal is best-effort.
+  const turnDelivery = new TurnMessageDelivery(
+    pi.sendMessage.bind(pi),
+    (messages) =>
+      pi.events?.emit("pi-sessions:turn_message", {
+        count: messages.length,
+        customTypes: [...new Set(messages.map((m) => m.customType))],
+      }),
+  );
   const incomingRuntime = new IncomingSessionMessageRuntime(pi, (message) =>
     turnDelivery.deliver(message),
   );
